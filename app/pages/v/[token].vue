@@ -52,17 +52,31 @@
                     <h1 class="display-title text-4xl sm:text-6xl mb-3" style="color: var(--text-1);">{{ groupTitle }}</h1>
                     <p v-if="groupDescription" class="text-base max-w-2xl mx-auto" style="color: var(--text-2);">{{ groupDescription }}</p>
                     <div class="mt-2 text-sm" style="color: var(--text-3);">{{ t('collectionBy').replace('{owner}', ownerName || '') }}</div>
-                    <button @click="viewAllGroupPhotos"
-                        class="mt-6 px-6 py-2.5 rounded-full text-sm font-semibold transition inline-flex items-center gap-2"
-                        style="background: var(--accent); color: var(--accent-text);"
-                        @mouseover="($event.currentTarget as HTMLElement).style.background = 'var(--accent-hover)'"
-                        @mouseout="($event.currentTarget as HTMLElement).style.background = 'var(--accent)'">
-                        <Icon name="lucide:image" class="h-4 w-4" :stroke-width="2" />
-                        {{ t('viewAllPictures') }}
-                    </button>
+                    <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+                        <button @click="viewAllGroupPhotos"
+                            class="px-6 py-2.5 rounded-full text-sm font-semibold transition inline-flex items-center gap-2"
+                            style="background: var(--accent); color: var(--accent-text);"
+                            @mouseover="($event.currentTarget as HTMLElement).style.background = 'var(--accent-hover)'"
+                            @mouseout="($event.currentTarget as HTMLElement).style.background = 'var(--accent)'">
+                            <Icon name="lucide:image" class="h-4 w-4" :stroke-width="2" />
+                            {{ t('viewAllPictures') }}
+                        </button>
+                        <button v-if="faceSearchEnabled" @click="toggleFaceSearch" :aria-pressed="showFaceSearch"
+                            class="px-6 py-2.5 rounded-full text-sm font-semibold transition inline-flex items-center gap-2"
+                            :style="showFaceSearch
+                                ? 'background: var(--accent); color: var(--accent-text);'
+                                : 'background: var(--surface-2); color: var(--text-1); border: 1px solid var(--separator);'">
+                            <Icon name="lucide:scan-face" class="h-4 w-4" :stroke-width="2" />
+                            {{ t('searchByFace') }}
+                        </button>
+                    </div>
                 </div>
 
-                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                <FaceSearch v-if="showFaceSearch && faceSearchEnabled" ref="faceSearchRef" :album-ids="faceSearchAlbumIds"
+                    :favorited-map="favoritesMap" @toggle-favorite="toggleFavorite($event)"
+                    @results-change="faceSearchHasResults = $event" />
+
+                <div v-if="!faceSearchHasResults" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                     <AlbumCard
                         v-for="album in groupAlbums"
                         :key="album.id"
@@ -95,23 +109,37 @@
                             <span v-if="groupDescription">{{ groupDescription }}</span>
                         </div>
                     </div>
+                    <div v-if="faceSearchEnabled" class="flex items-center gap-3">
+                        <button v-if="faceSearchEnabled" @click="toggleFaceSearch" :aria-pressed="showFaceSearch"
+                            class="px-5 py-2.5 rounded-full text-sm font-semibold transition inline-flex items-center gap-2"
+                            :style="showFaceSearch
+                                ? 'background: var(--accent); color: var(--accent-text);'
+                                : 'background: var(--surface-2); color: var(--text-1); border: 1px solid var(--separator);'">
+                            <Icon name="lucide:scan-face" class="h-4 w-4" :stroke-width="2" />
+                            {{ t('searchByFace') }}
+                        </button>
+                    </div>
                 </div>
 
+                <FaceSearch v-if="showFaceSearch && faceSearchEnabled" ref="faceSearchRef" :album-ids="faceSearchAlbumIds"
+                    :favorited-map="favoritesMap" @toggle-favorite="toggleFavorite($event)"
+                    @results-change="faceSearchHasResults = $event" />
+
                 <!-- Loading Photos State -->
-                <div v-if="loadingPhotos && photos.length === 0" class="flex justify-center py-12">
+                <div v-if="!faceSearchHasResults && loadingPhotos && photos.length === 0" class="flex justify-center py-12">
                     <div class="w-8 h-8 rounded-full border-2 animate-spin"
                         style="border-color: var(--separator); border-top-color: var(--accent);"></div>
                 </div>
 
                 <!-- Empty State -->
-                <div v-else-if="photos.length === 0" class="text-center py-12 rounded-2xl"
+                <div v-else-if="!faceSearchHasResults && photos.length === 0" class="text-center py-12 rounded-2xl"
                     style="background: var(--surface-1); border: 1px solid var(--separator);">
                     <div class="text-5xl sm:text-6xl mb-4">📷</div>
                     <h3 class="text-lg sm:text-xl font-bold mb-2" style="color: var(--text-1);">{{ t('noPhotosYet') }}</h3>
                 </div>
 
                 <!-- Photo Grid -->
-                <div v-else-if="picturesLayout" ref="containerRef" class="relative w-full"
+                <div v-else-if="!faceSearchHasResults && picturesLayout" ref="containerRef" class="relative w-full"
                     :style="{ height: `${picturesLayout.containerHeight}px` }">
                     <PhotoTile
                         v-for="(photo, index) in photos"
@@ -126,7 +154,7 @@
                 </div>
 
                 <!-- Infinite Scroll Sentinel -->
-                <div ref="sentinelRef" class="h-20 flex justify-center items-center mt-4">
+                <div v-if="!faceSearchHasResults" ref="sentinelRef" class="h-20 flex justify-center items-center mt-4">
                     <div v-if="loadingMore" class="w-6 h-6 rounded-full border-2 animate-spin"
                         style="border-color: var(--separator); border-top-color: var(--accent);"></div>
                 </div>
@@ -134,6 +162,25 @@
 
             <!-- Album View -->
             <div v-else>
+                <div v-if="isPictureGroup" class="mb-6 rounded-2xl px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-3"
+                    style="background: var(--surface-1); border: 1px solid var(--separator); color: var(--text-2);">
+                    <span v-if="!showingAllPhotos">
+                        This subset is a part of <strong style="color: var(--text-1);">{{ albumName }}</strong>
+                    </span>
+                    <span v-else>
+                        Viewing all pictures from <strong style="color: var(--text-1);">{{ albumName }}</strong>
+                    </span>
+                    <button v-if="!showingAllPhotos" @click="viewAllAlbumPhotos"
+                        class="px-4 py-2 rounded-full text-sm font-semibold transition"
+                        style="background: var(--accent); color: var(--accent-text);">
+                        View All
+                    </button>
+                    <button v-else @click="viewPictureSubset"
+                        class="px-4 py-2 rounded-full text-sm font-semibold transition"
+                        style="background: var(--surface-2); color: var(--text-1); border: 1px solid var(--separator);">
+                        Back to subset
+                    </button>
+                </div>
                 <!-- Header -->
                 <div
                     class="pt-4 sm:pt-0 mb-6 sm:mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -152,7 +199,15 @@
                         <h1 class="display-title text-4xl sm:text-5xl lg:text-6xl mb-2" style="color: var(--text-1);">{{ albumName }}</h1>
                         <div class="text-sm" style="color: var(--text-2);">
                             <span v-if="eventDate">{{ formatDate(eventDate) }}</span>
-                            <div v-if="description" class="whitespace-pre-line mt-1" style="color: var(--text-3);">{{ description }}</div>
+                            <div v-if="isPictureGroup && albumDescription" class="whitespace-pre-line mt-1" style="color: var(--text-3);">
+                                {{ albumDescription }}
+                            </div>
+                            <div v-if="description && (!isPictureGroup || normalizedDescription !== normalizedAlbumDescription)"
+                                class="whitespace-pre-line mt-2" style="color: var(--text-3);">
+                                <span v-if="isPictureGroup" class="block text-[11px] font-semibold uppercase tracking-wide mb-0.5"
+                                    style="color: var(--text-2);">Subset note</span>
+                                {{ description }}
+                            </div>
                             <div v-if="photographers.length > 0" class="flex items-center gap-2 mt-2">
                                 <span style="color: var(--text-3);">{{ t('by') }}</span>
                                 <button @click="showPhotographersModal = true"
@@ -162,23 +217,37 @@
                             </div>
                         </div>
                     </div>
+                    <div v-if="faceSearchEnabled" class="flex items-center gap-3">
+                        <button v-if="faceSearchEnabled" @click="toggleFaceSearch" :aria-pressed="showFaceSearch"
+                            class="px-5 py-2.5 rounded-full text-sm font-semibold transition inline-flex items-center gap-2"
+                            :style="showFaceSearch
+                                ? 'background: var(--accent); color: var(--accent-text);'
+                                : 'background: var(--surface-2); color: var(--text-1); border: 1px solid var(--separator);'">
+                            <Icon name="lucide:scan-face" class="h-4 w-4" :stroke-width="2" />
+                            {{ t('searchByFace') }}
+                        </button>
+                    </div>
                 </div>
 
+                <FaceSearch v-if="showFaceSearch && faceSearchEnabled" ref="faceSearchRef" :album-ids="faceSearchAlbumIds"
+                    :favorited-map="favoritesMap" @toggle-favorite="toggleFavorite($event)"
+                    @results-change="faceSearchHasResults = $event" />
+
                 <!-- Loading Photos State -->
-                <div v-if="loadingPhotos && photos.length === 0" class="flex justify-center py-12">
+                <div v-if="!faceSearchHasResults && loadingPhotos && photos.length === 0" class="flex justify-center py-12">
                     <div class="w-8 h-8 rounded-full border-2 animate-spin"
                         style="border-color: var(--separator); border-top-color: var(--accent);"></div>
                 </div>
 
                 <!-- Empty State -->
-                <div v-else-if="photos.length === 0" class="text-center py-12 rounded-2xl"
+                <div v-else-if="!faceSearchHasResults && photos.length === 0" class="text-center py-12 rounded-2xl"
                     style="background: var(--surface-1); border: 1px solid var(--separator);">
                     <div class="text-5xl sm:text-6xl mb-4">📷</div>
                     <h3 class="text-lg sm:text-xl font-bold mb-2" style="color: var(--text-1);">{{ t('noPhotosYet') }}</h3>
                 </div>
 
                 <!-- Photo Grid -->
-                <div v-else-if="picturesLayout" ref="containerRef" class="relative w-full"
+                <div v-else-if="!faceSearchHasResults && picturesLayout" ref="containerRef" class="relative w-full"
                     :style="{ height: `${picturesLayout.containerHeight}px` }">
                     <PhotoTile
                         v-for="(photo, index) in photos"
@@ -193,7 +262,7 @@
                 </div>
 
                 <!-- Infinite Scroll Sentinel -->
-                <div ref="sentinelRef" class="h-20 flex justify-center items-center mt-4">
+                <div v-if="!faceSearchHasResults" ref="sentinelRef" class="h-20 flex justify-center items-center mt-4">
                     <div v-if="loadingMore" class="w-6 h-6 rounded-full border-2 animate-spin"
                         style="border-color: var(--separator); border-top-color: var(--accent);"></div>
                 </div>
@@ -349,6 +418,7 @@
             :next-photo-id="nextPhotoId" :previous-photo-timestamp="previousPhotoTimestamp"
             :next-photo-timestamp="nextPhotoTimestamp" :show-metadata="showMetadata"
             :show-favorite="true"
+            :show-people="true" :album-id="albumId"
             :is-favorited="selectedPhoto ? isFavorited(selectedPhoto.id) : false"
             @close="closePhotoViewer" @previous="previousPhoto" @next="nextPhoto"
             @toggle-favorite="selectedPhoto && toggleFavorite(selectedPhoto.id)" />
@@ -464,6 +534,8 @@ const token = route.params.token as string
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isUUID = UUID_REGEX.test(token)
 const isPublicAlbum = ref(false)
+const isPictureGroup = ref(false)
+const showingAllPhotos = ref(false)
 
 // Auth State
 const loading = ref(true)
@@ -473,6 +545,21 @@ const password = ref('')
 const saving = ref(false)
 const isAuthenticated = ref(false)
 const showMetadata = ref(true)
+const faceSearchEnabled = ref(false)
+const showFaceSearch = ref(false)
+const faceSearchRef = ref<{ startOver: () => void } | null>(null)
+// Becomes true once a search actually finds faces, so the parent can hide the
+// album grid only when there are results to show.
+const faceSearchHasResults = ref(false)
+
+const toggleFaceSearch = () => {
+    if (showFaceSearch.value) {
+        // Already open: re-click runs a fresh search (re-opens the picker).
+        faceSearchRef.value?.startOver()
+    } else {
+        showFaceSearch.value = true
+    }
+}
 
 // View Mode
 const viewMode = ref<'album' | 'group' | 'all-group-photos'>('album')
@@ -488,7 +575,16 @@ const albumId = ref('')
 const albumName = ref('')
 const ownerName = ref('')
 const description = ref('')
+const albumDescription = ref('')
 const eventDate = ref<number | null>(null)
+const normalizedDescription = computed(() => description.value.trim())
+const normalizedAlbumDescription = computed(() => albumDescription.value.trim())
+
+// Face search scope: the current album, or every album in a share group.
+const faceSearchAlbumIds = computed(() => {
+    if (viewMode.value === 'album' && albumId.value) return [albumId.value]
+    return groupAlbums.value.map((album: any) => album.id).filter(Boolean)
+})
 
 const pageTitle = computed(() => {
     if (viewMode.value === 'all-group-photos') return `All Pictures from ${groupTitle.value}`
@@ -752,9 +848,13 @@ const downloadAll = async () => {
     const folderName = (viewMode.value === 'album' ? albumName.value : groupTitle.value) || 'photos'
 
     try {
-        // Fetch all photo URLs
-        const response = await $fetch<{ success: boolean; data: any[] }>(`/api/v1/album/${albumId.value}/download-info`)
-        const photosToDownload = response.data
+        // Fetch only the current scope. Picture-group links must not silently
+        // turn a "download all" action into a full-album download.
+        const photosToDownload = isPictureGroup.value && !showingAllPhotos.value
+            ? (await $fetch<{ success: boolean; data: { photos: any[] } }>(`/api/v1/share-links/${token}/photos`, {
+                params: { page: 1, limit: 1000 },
+            })).data.photos
+            : (await $fetch<{ success: boolean; data: any[] }>(`/api/v1/album/${albumId.value}/download-info`)).data
 
         if (photosToDownload.length === 0) {
             dialog.toast('No photos to download', 'warning')
@@ -969,9 +1069,14 @@ const downloadFavorites = async () => {
         try {
             let allAlbumPhotos: any[] = []
             if (viewMode.value === 'album' && albumId.value) {
-                const response = await $fetch<{ success: boolean; data: any[] }>(`/api/v1/album/${albumId.value}/download-info`)
-                if (response.success && Array.isArray(response.data)) {
-                    allAlbumPhotos = response.data
+                if (isPictureGroup.value && !showingAllPhotos.value) {
+                    const response = await $fetch<{ success: boolean; data: { photos: any[] } }>(`/api/v1/share-links/${token}/photos`, {
+                        params: { page: 1, limit: 1000 },
+                    })
+                    allAlbumPhotos = response.data.photos
+                } else {
+                    const response = await $fetch<{ success: boolean; data: any[] }>(`/api/v1/album/${albumId.value}/download-info`)
+                    if (response.success && Array.isArray(response.data)) allAlbumPhotos = response.data
                 }
             } else if ((viewMode.value === 'all-group-photos' || viewMode.value === 'group') && groupAlbums.value.length > 0) {
                 for (const album of groupAlbums.value) {
@@ -1127,6 +1232,7 @@ if (linkData.value?.data) {
     if (data.isPublicAlbum) isPublicAlbum.value = true
     requiresPassword.value = !!data.requiresPassword
     ownerName.value = data.ownerName || ''
+    faceSearchEnabled.value = data.faceSearchEnabled !== undefined ? data.faceSearchEnabled : false
 
     if (data.type === 'group') {
         viewMode.value = 'group'
@@ -1134,15 +1240,17 @@ if (linkData.value?.data) {
         groupTitle.value = data.title || ''
         groupDescription.value = data.description || ''
         groupAlbums.value = Array.isArray(data.albums) ? data.albums : []
-        showMetadata.value = data.showMetadata !== undefined ? data.showMetadata : true
+        showMetadata.value = data.showMetadata !== undefined ? data.showMetadata : false
     } else {
         viewMode.value = 'album'
         shareType.value = data.shareType || 'view' // 'view' or 'upload'
+        isPictureGroup.value = data.type === 'picture-group' || !!data.isPictureGroup
         albumId.value = data.albumId || ''
         albumName.value = data.albumName || ''
         description.value = data.description || ''
+        albumDescription.value = data.albumDescription || ''
         eventDate.value = data.eventDate || null
-        showMetadata.value = data.showMetadata !== undefined ? data.showMetadata : true
+        showMetadata.value = data.showMetadata !== undefined ? data.showMetadata : false
     }
 
     loading.value = false
@@ -1161,6 +1269,9 @@ useSeoMeta({
     description: computed(() => (viewMode.value === 'group' ? groupDescription.value : description.value) || `View ${pageTitle.value || 'photos'} on PicHaus`),
     ogDescription: computed(() => (viewMode.value === 'group' ? groupDescription.value : description.value) || `View ${pageTitle.value || 'photos'} on PicHaus`),
     ogImage: computed(() => {
+        if (isPictureGroup.value) {
+            return `${origin}/api/v1/share-links/${token}/og-image`
+        }
         if (viewMode.value === 'group' && groupAlbums.value.length > 0) {
             return `${origin}/api/v1/album/${groupAlbums.value[0].id}/og-image`
         }
@@ -1168,6 +1279,9 @@ useSeoMeta({
     }),
     twitterCard: 'summary_large_image',
     twitterImage: computed(() => {
+        if (isPictureGroup.value) {
+            return `${origin}/api/v1/share-links/${token}/og-image`
+        }
         if (viewMode.value === 'group' && groupAlbums.value.length > 0) {
             return `${origin}/api/v1/album/${groupAlbums.value[0].id}/og-image`
         }
@@ -1218,6 +1332,7 @@ const handleAccess = async () => {
         }
 
         const data = response.data
+        faceSearchEnabled.value = data.faceSearchEnabled !== undefined ? data.faceSearchEnabled : faceSearchEnabled.value
         if (data.type === 'group') {
             groupTitle.value = data.title || groupTitle.value
             groupDescription.value = data.description || groupDescription.value
@@ -1230,6 +1345,9 @@ const handleAccess = async () => {
             albumId.value = data.albumId
             albumName.value = data.albumName || albumName.value
             ownerName.value = data.ownerName || ownerName.value
+            description.value = data.description || description.value
+            albumDescription.value = data.albumDescription || albumDescription.value
+            isPictureGroup.value = data.type === 'picture-group' || !!data.isPictureGroup
             isAuthenticated.value = true
             await fetchPhotos()
         }
@@ -1247,6 +1365,7 @@ const openAlbum = async (album: any) => {
     albumName.value = album.name
     description.value = album.description
     eventDate.value = album.eventDate
+    showFaceSearch.value = false
 
     // Reset photos, restore selection for this album
     photos.value = []
@@ -1266,6 +1385,7 @@ const viewAllGroupPhotos = async () => {
     page.value = 1
     hasMore.value = false
     loadFavoritesForContext('all')
+    showFaceSearch.value = false
 
     viewMode.value = 'all-group-photos'
 
@@ -1314,13 +1434,33 @@ const fetchAllGroupPhotos = async () => {
     }
 }
 
+const reloadAlbumPhotos = async () => {
+    photos.value = []
+    page.value = 1
+    hasMore.value = false
+    selectedPhotoIndex.value = null
+    await fetchPhotos()
+}
+
+const viewAllAlbumPhotos = async () => {
+    showingAllPhotos.value = true
+    await reloadAlbumPhotos()
+}
+
+const viewPictureSubset = async () => {
+    showingAllPhotos.value = false
+    await reloadAlbumPhotos()
+}
+
 // Fetch photos after access
 const fetchPhotos = async () => {
     try {
         loadingPhotos.value = page.value === 1
         loadingMore.value = page.value > 1
 
-        const photoApiUrl = isPublicAlbum.value
+        const photoApiUrl = isPictureGroup.value && !showingAllPhotos.value
+            ? `/api/v1/share-links/${token}/photos?page=${page.value}&limit=${limit.value}`
+            : isPublicAlbum.value
             ? `/api/pub/album/${albumId.value}/photos?page=${page.value}&limit=${limit.value}&sort=dateTaken&order=asc`
             : `/api/v1/album/${albumId.value}?page=${page.value}&limit=${limit.value}&sort=dateTaken&order=asc`
         const response = await $fetch<{ success: boolean; data: any }>(photoApiUrl)
@@ -1366,6 +1506,7 @@ const fetchPhotos = async () => {
         console.error('Failed to load photos:', err)
     } finally {
         loadingPhotos.value = false
+        fillViewportIfNeeded()
     }
 }
 
@@ -1375,7 +1516,9 @@ const loadMorePhotos = async () => {
     loadingMore.value = true
     try {
         const nextPage = page.value + 1
-        const loadMoreUrl = isPublicAlbum.value
+        const loadMoreUrl = isPictureGroup.value && !showingAllPhotos.value
+            ? `/api/v1/share-links/${token}/photos`
+            : isPublicAlbum.value
             ? `/api/pub/album/${albumId.value}/photos`
             : `/api/v1/album/${albumId.value}`
         const response = await $fetch<{ success: boolean; data: any }>(loadMoreUrl, {
@@ -1396,6 +1539,9 @@ const loadMorePhotos = async () => {
         console.error('Failed to load more photos:', err)
     } finally {
         loadingMore.value = false
+        // Large screens: first page(s) may not fill the viewport, so the
+        // sentinel stays visible and IntersectionObserver never re-fires.
+        fillViewportIfNeeded()
     }
 }
 
@@ -1408,6 +1554,24 @@ onUnmounted(() => {
 
 // Infinite Scroll
 let infiniteScrollObserver: IntersectionObserver | null = null
+
+// On large screens the first page(s) may not fill the viewport, so the
+// sentinel is already visible and IntersectionObserver only fires once (when
+// hasMore was still false) — it never re-fires because the intersection state
+// never changes. This checks whether the sentinel is currently in view and
+// loads the next page if so.
+let fillViewportTimer: ReturnType<typeof setTimeout> | null = null
+function fillViewportIfNeeded() {
+    if (fillViewportTimer) clearTimeout(fillViewportTimer)
+    fillViewportTimer = setTimeout(() => {
+        const el = sentinelRef.value
+        if (!el || loadingPhotos.value || loadingMore.value || !hasMore.value) return
+        const rect = el.getBoundingClientRect()
+        const inView = rect.top <= window.innerHeight && rect.bottom >= 0
+        if (inView) loadMorePhotos()
+    }, 150)
+}
+
 watch(sentinelRef, (el) => {
     if (infiniteScrollObserver) {
         infiniteScrollObserver.disconnect()

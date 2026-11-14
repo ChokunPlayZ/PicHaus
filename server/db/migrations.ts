@@ -363,10 +363,59 @@ ON CONFLICT ("id") DO NOTHING`,
         ],
     },
     {
-        name: '0021_community_albums.sql',
+        name: '0015_normalize_face_coordinates.sql',
         statements: [
-            `ALTER TABLE "albums" ADD COLUMN IF NOT EXISTS "isCommunity" BOOLEAN NOT NULL DEFAULT false`,
-            `CREATE INDEX IF NOT EXISTS "albums_community_createdAt_idx" ON "albums" ("createdAt") WHERE "isCommunity" = true`,
+            // Face coordinates were previously stored as source-image pixels,
+            // but the UI and thumbnail endpoint expect normalized 0..1 values.
+            // Only touch rows still in pixel space (any coordinate above 1), so
+            // re-running is harmless after the ingestion code has been fixed.
+            `UPDATE faces f
+SET x1 = f.x1 / p.width,
+    y1 = f.y1 / p.height,
+    x2 = f.x2 / p.width,
+    y2 = f.y2 / p.height
+FROM photos p
+WHERE f."photoId" = p.id
+  AND p.width > 0
+  AND p.height > 0
+  AND (f.x1 > 1 OR f.y1 > 1 OR f.x2 > 1 OR f.y2 > 1)`,
+        ],
+    },
+    {
+        name: '0016_share_link_face_search.sql',
+        statements: [
+            `ALTER TABLE "share_links" ADD COLUMN IF NOT EXISTS "faceSearchEnabled" BOOLEAN NOT NULL DEFAULT true`,
+        ],
+    },
+    {
+        name: '0017_people_instagram.sql',
+        statements: [
+            `ALTER TABLE "people" ADD COLUMN IF NOT EXISTS "instagram" TEXT`,
+        ],
+    },
+    {
+        name: '0018_share_link_toggles_default_off.sql',
+        statements: [
+            // Flip existing links to the opt-in defaults.
+            `UPDATE "share_links" SET "showMetadata" = false WHERE "showMetadata" = true`,
+            `UPDATE "share_links" SET "faceSearchEnabled" = false WHERE "faceSearchEnabled" = true`,
+            // New links default to OFF; the creator toggles them on.
+            `ALTER TABLE "share_links" ALTER COLUMN "showMetadata" SET DEFAULT false`,
+            `ALTER TABLE "share_links" ALTER COLUMN "faceSearchEnabled" SET DEFAULT false`,
+        ],
+    },
+    {
+        name: '0019_queue_concurrency.sql',
+        statements: [
+            `ALTER TABLE "site_settings" ADD COLUMN IF NOT EXISTS "queueConcurrency" JSONB`,
+        ],
+    },
+    {
+        name: '0020_picture_group_shares.sql',
+        statements: [
+            `ALTER TABLE "share_links" ADD COLUMN IF NOT EXISTS "photoIds" UUID[]`,
+            `ALTER TABLE "share_links" ADD COLUMN IF NOT EXISTS "description" TEXT`,
+            `ALTER TABLE "share_links" ADD COLUMN IF NOT EXISTS "privateNotes" TEXT`,
         ],
     },
 ]

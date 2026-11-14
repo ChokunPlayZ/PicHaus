@@ -7,13 +7,13 @@ import { photoIsReady } from '../../../utils/photo-visibility'
 
 export default defineEventHandler(async (event) => {
     try {
-        enforceRateLimit(event, { key: 'guest-login', limit: 10, windowMs: 15 * 60 * 1000 })
         const body = await readBody(event)
         const { token, password } = body
         let { name, email, instagram } = body
         const now = getUnixTimestamp()
 
         if (!token) {
+            enforceRateLimit(event, { key: 'guest-login', limit: 10, windowMs: 15 * 60 * 1000 })
             throw createError({ statusCode: 400, statusMessage: 'Token is required' })
         }
 
@@ -26,7 +26,12 @@ export default defineEventHandler(async (event) => {
         })
 
         if (!shareLink) {
+            enforceRateLimit(event, { key: 'guest-login', limit: 10, windowMs: 15 * 60 * 1000 })
             throw createError({ statusCode: 404, statusMessage: 'Invalid link' })
+        }
+
+        if (shareLink.type !== 'view') {
+            enforceRateLimit(event, { key: 'guest-login', limit: 10, windowMs: 15 * 60 * 1000 })
         }
 
         if (shareLink.expiresAt && shareLink.expiresAt < now) {
@@ -123,6 +128,7 @@ export default defineEventHandler(async (event) => {
                             : (fallbackMap.get(album.id) ?? null),
                     })),
                     showMetadata: shareLink.showMetadata,
+                    faceSearchEnabled: shareLink.faceSearchEnabled,
                 },
             }
         }
@@ -141,10 +147,14 @@ export default defineEventHandler(async (event) => {
             return {
                 success: true,
                 data: {
+                    type: shareLink.photoIds?.length ? 'picture-group' : 'view',
                     albumId: shareLink.albumId,
                     albumName: shareLink.album.title,
-                    type: 'view',
+                    description: shareLink.photoIds?.length ? shareLink.description : shareLink.album.description,
+                    albumDescription: shareLink.album.description,
+                    isPictureGroup: !!shareLink.photoIds?.length,
                     showMetadata: shareLink.showMetadata,
+                    faceSearchEnabled: shareLink.faceSearchEnabled,
                 },
             }
         }

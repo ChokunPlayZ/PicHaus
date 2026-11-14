@@ -1,7 +1,6 @@
 import { eq, and, sql, count, inArray, desc, arrayOverlaps } from 'drizzle-orm'
 import { shareLinks, shareGroups, albumCollaborators, albums, photos, users, albumToShareGroups } from '../../../db/schema'
 import { getAuthUserId, getUnixTimestamp } from '../../../utils/auth'
-import { photoIsReady } from '../../../utils/photo-visibility'
 
 export default defineEventHandler(async (event) => {
     try {
@@ -47,6 +46,7 @@ export default defineEventHandler(async (event) => {
                         type: 'group',
                         requiresPassword: true,
                         showMetadata: shareLink.showMetadata,
+                        faceSearchEnabled: shareLink.faceSearchEnabled,
                         themePreset: group.themePreset,
                         customTheme: group.customTheme,
                         logoText: group.logoText,
@@ -72,11 +72,13 @@ export default defineEventHandler(async (event) => {
                     logoImageId: group.logoImageId,
                     albums: groupAlbumRows,
                     showMetadata: shareLink.showMetadata,
+                    faceSearchEnabled: shareLink.faceSearchEnabled,
                 },
             }
         }
 
         if (!shareLink.album) throw createError({ statusCode: 404, statusMessage: 'Album not found in this link' })
+        const isPictureGroup = !!shareLink.photoIds?.length
 
         const hasAlbumCookieAccess = !!shareLink.albumId && getCookie(event, `album-access-${shareLink.albumId}`) === token
         const hasUserAdminAccess = authUser?.role === 'ADMIN'
@@ -87,28 +89,43 @@ export default defineEventHandler(async (event) => {
         }))
 
         if (shareLink.password && !hasAlbumCookieAccess && !hasUserAdminAccess && !hasAlbumOwnerAccess && !hasAlbumCollaboratorAccess) {
-            return { success: true, data: { type: 'album', requiresPassword: true, shareType: shareLink.type, showMetadata: shareLink.showMetadata } }
+            return {
+                success: true,
+                data: {
+                    type: isPictureGroup ? 'picture-group' : 'album',
+                    isPictureGroup,
+                    requiresPassword: true,
+                    shareType: shareLink.type,
+                    showMetadata: shareLink.showMetadata,
+                    faceSearchEnabled: shareLink.faceSearchEnabled,
+                },
+            }
         }
 
         const countResult = await db.select({ photoCount: sql<number>`COUNT(*)` })
             .from(photos)
-            .where(and(eq(photos.albumId, shareLink.album.id), photoIsReady()))
+            .where(isPictureGroup
+                ? and(eq(photos.albumId, shareLink.album.id), inArray(photos.id, shareLink.photoIds!))
+                : eq(photos.albumId, shareLink.album.id))
 
         const photoCount = countResult[0]?.photoCount ?? 0
 
         return {
             success: true,
             data: {
-                type: 'album',
+                type: isPictureGroup ? 'picture-group' : 'album',
                 albumId: shareLink.album.id,
                 albumName: shareLink.album.title,
-                description: shareLink.album.description,
+                description: isPictureGroup ? shareLink.description : shareLink.album.description,
+                albumDescription: shareLink.album.description,
+                isPictureGroup,
                 eventDate: shareLink.album.eventDate ? Number(shareLink.album.eventDate) : null,
                 ownerName: shareLink.album.owner.name,
                 photoCount: Number(photoCount),
                 requiresPassword: !!shareLink.password,
                 shareType: shareLink.type,
                 showMetadata: shareLink.showMetadata,
+                faceSearchEnabled: shareLink.faceSearchEnabled,
                 uploadMessage: shareLink.uploadMessage || null,
                 themePreset: shareLink.album.themePreset,
                 customTheme: shareLink.album.customTheme,
@@ -150,17 +167,17 @@ async function resolveGroupAlbums(shareGroupId: string, group: { ownerId: string
     const [countRows, coverRows, fallbackRows] = await Promise.all([
         db.select({ albumId: photos.albumId, photoCount: count() })
             .from(photos)
-            .where(and(inArray(photos.albumId, albumIds), photoIsReady()))
+            .where(inArray(photos.albumId, albumIds))
             .groupBy(photos.albumId),
         coverIds.length > 0
             ? db.select({ id: photos.id, blurhash: photos.blurhash })
                 .from(photos)
-                .where(and(inArray(photos.id, coverIds), photoIsReady()))
+                .where(inArray(photos.id, coverIds))
             : Promise.resolve([]),
         noCoverIds.length > 0
             ? db.selectDistinctOn([photos.albumId], { albumId: photos.albumId, id: photos.id, blurhash: photos.blurhash })
                 .from(photos)
-                .where(and(inArray(photos.albumId, noCoverIds), photoIsReady()))
+                .where(inArray(photos.albumId, noCoverIds))
                 .orderBy(
                     photos.albumId,
                     sql`CASE WHEN ${photos.width} > ${photos.height} THEN 0 WHEN ${photos.width} = ${photos.height} THEN 1 ELSE 2 END`,

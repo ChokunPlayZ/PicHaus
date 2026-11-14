@@ -1,27 +1,24 @@
-import { and, eq, count, countDistinct, ilike, inArray } from 'drizzle-orm'
+import { eq, count, inArray } from 'drizzle-orm'
 import { people, faces, photos, albums } from '../../../db/schema'
 import { requireAuth } from '../../../utils/auth'
 import { getVisibleAlbumIds } from '../../../utils/people'
-import { parsePagination } from '../../../utils/pagination'
-
 export default defineEventHandler(async (event) => {
     const user = await requireAuth(event)
-    const query = getQuery(event)
-    const { page, limit, offset } = parsePagination(query)
-    const search = typeof query.search === 'string' ? query.search.trim() : ''
     const visibleAlbumIds = await getVisibleAlbumIds(user.id)
     if (visibleAlbumIds.length === 0) {
-        return { success: true, data: [], pagination: { page, limit, total: 0, hasMore: false } }
+        return { success: true, data: [], pagination: { total: 0, hasMore: false } }
     }
 
-    const where = and(
-        inArray(albums.id, visibleAlbumIds),
-        search ? ilike(people.name, `%${search.replace(/[\\%_]/g, '\\$&')}%`) : undefined,
-    )
-    const [rows, countRows] = await Promise.all([
+    const query = getQuery(event)
+    const page = Math.max(1, Number(query.page) || 1)
+    const limit = Math.min(Math.max(Number(query.limit) || 50, 1), 200)
+    const offset = (page - 1) * limit
+
+    const [rows, totalResult] = await Promise.all([
         db.select({
             id: people.id,
             name: people.name,
+            instagram: people.instagram,
             representativeFaceId: people.representativeFaceId,
             faceCount: count(faces.id),
             createdAt: people.createdAt,
@@ -31,25 +28,27 @@ export default defineEventHandler(async (event) => {
             .innerJoin(faces, eq(faces.personId, people.id))
             .innerJoin(photos, eq(faces.photoId, photos.id))
             .innerJoin(albums, eq(photos.albumId, albums.id))
-            .where(where)
+            .where(inArray(albums.id, visibleAlbumIds))
             .groupBy(people.id)
-            .orderBy(people.name, people.id)
+            .orderBy(people.name)
             .limit(limit)
             .offset(offset),
-        db.select({ total: countDistinct(people.id) })
+        db.select({ total: count() })
             .from(people)
             .innerJoin(faces, eq(faces.personId, people.id))
             .innerJoin(photos, eq(faces.photoId, photos.id))
             .innerJoin(albums, eq(photos.albumId, albums.id))
-            .where(where),
+            .where(inArray(albums.id, visibleAlbumIds)),
     ])
-    const total = Number(countRows[0]?.total ?? 0)
+
+    const total = Number(totalResult[0]?.total ?? 0)
 
     return {
         success: true,
         data: rows.map(row => ({
             id: row.id,
             name: row.name,
+            instagram: row.instagram,
             representativeFaceId: row.representativeFaceId,
             representativeFaceUrl: row.representativeFaceId
                 ? `/api/v1/faces/${row.representativeFaceId}/thumb`
@@ -58,6 +57,11 @@ export default defineEventHandler(async (event) => {
             createdAt: Number(row.createdAt),
             updatedAt: Number(row.updatedAt),
         })),
-        pagination: { page, limit, total, hasMore: offset + rows.length < total },
+        pagination: {
+            total,
+            page,
+            limit,
+            hasMore: offset + rows.length < total,
+        },
     }
 })

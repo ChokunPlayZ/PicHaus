@@ -122,6 +122,7 @@
                             <thead>
                                 <tr style="border-bottom: 1px solid var(--separator); background: var(--surface-2);">
                                     <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wide" style="color: var(--text-3);">Job Type</th>
+                                    <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-right" style="color: var(--text-3);">Concurrency</th>
                                     <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-right" style="color: var(--text-3);">Pending</th>
                                     <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-right" style="color: var(--text-3);">Running</th>
                                     <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-right" style="color: var(--text-3);">Failed</th>
@@ -130,11 +131,18 @@
                             </thead>
                             <tbody>
                                 <tr v-if="queueLoading && !queueStatus">
-                                    <td colspan="5" class="px-4 py-8 text-center text-sm animate-pulse" style="color: var(--text-3);">Loading queue…</td>
+                                    <td colspan="6" class="px-4 py-8 text-center text-sm animate-pulse" style="color: var(--text-3);">Loading queue…</td>
                                 </tr>
                                 <tr v-for="job in jobTypes" :key="job.key"
                                     style="border-top: 1px solid var(--separator);">
                                     <td class="px-4 py-3 text-sm font-medium" style="color: var(--text-1);">{{ job.label }}</td>
+                                    <td class="px-4 py-3 text-right">
+                                        <input :value="concurrencyDraft[job.key] ?? ''" type="number" min="1" max="32"
+                                            @input="concurrencyDraft[job.key] = ($event.target as HTMLInputElement).value"
+                                            class="w-16 px-2 py-1 text-sm text-right rounded-lg transition"
+                                            style="background: var(--surface-2); border: 1px solid var(--separator); color: var(--text-1); outline: none;"
+                                            :title="`Concurrent ${job.label.toLowerCase()} jobs`" />
+                                    </td>
                                     <td class="px-4 py-3 text-sm text-right" style="color: var(--text-2);">{{ queueCount(job.key, 'pending') }}</td>
                                     <td class="px-4 py-3 text-sm text-right" style="color: var(--text-2);">{{ queueCount(job.key, 'running') }}</td>
                                     <td class="px-4 py-3 text-sm text-right" :style="queueCount(job.key, 'failed') > 0 ? 'color: var(--error-text);' : 'color: var(--text-2);'">{{ queueCount(job.key, 'failed') }}</td>
@@ -142,6 +150,19 @@
                                 </tr>
                             </tbody>
                         </table>
+                    </div>
+                    <div class="flex items-center gap-3 mt-4">
+                        <button @click="saveConcurrency" :disabled="savingConcurrency || !concurrencyDirty"
+                            class="flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition disabled:opacity-50 shrink-0"
+                            style="background: var(--surface-2); color: var(--text-1); border: 1px solid var(--separator);"
+                            @mouseover="!savingConcurrency && (($event.currentTarget as HTMLElement).style.background = 'var(--surface-3)')"
+                            @mouseout="($event.currentTarget as HTMLElement).style.background = 'var(--surface-2)'">
+                            <Icon :name="savingConcurrency ? 'lucide:loader-2' : 'lucide:save'" class="w-4 h-4"
+                                :class="{ 'animate-spin': savingConcurrency }" :stroke-width="2" />
+                            {{ savingConcurrency ? 'Saving…' : 'Save concurrency' }}
+                        </button>
+                        <span v-if="concurrencyDirty" class="text-xs" style="color: var(--text-3);">Changes apply within ~30s, no redeploy needed</span>
+                        <span v-if="concurrencySaved" class="text-xs" style="color: var(--success-text);">Saved — worker picks it up on the next poll</span>
                     </div>
                     <p v-if="queueError" class="mt-3 text-xs" style="color: var(--error-text);">{{ queueError }}</p>
                 </div>
@@ -151,7 +172,18 @@
                     style="background: var(--surface-1); border: 1px solid var(--separator); box-shadow: var(--shadow-sm);">
                     <div class="flex items-center justify-between gap-4 mb-4">
                         <h2 class="text-base font-semibold" style="color: var(--text-1);">Failed Jobs</h2>
-                        <span v-if="failedJobs.length > 0" class="text-xs shrink-0" style="color: var(--text-3);">Last {{ failedJobs.length }} failures</span>
+                        <div class="flex items-center gap-3">
+                            <span v-if="failedJobs.length > 0" class="text-xs shrink-0" style="color: var(--text-3);">Last {{ failedJobs.length }} failures</span>
+                            <button v-if="failedJobs.length > 0" @click="retryAllFailedJobs"
+                                :disabled="retryingAllFailed"
+                                class="flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium transition disabled:opacity-50"
+                                style="background: var(--surface-2); color: var(--text-1); border: 1px solid var(--separator);"
+                                title="Retry all failed jobs">
+                                <Icon :name="retryingAllFailed ? 'lucide:loader-2' : 'lucide:rotate-ccw'"
+                                    class="w-4 h-4" :class="{ 'animate-spin': retryingAllFailed }" :stroke-width="2" />
+                                Retry all
+                            </button>
+                        </div>
                     </div>
                     <div v-if="failedJobs.length === 0" class="py-6 text-center text-sm rounded-xl"
                         style="color: var(--text-3); border: 1px dashed var(--separator);">
@@ -165,6 +197,7 @@
                                     <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wide" style="color: var(--text-3);">Error</th>
                                     <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-right" style="color: var(--text-3);">Attempts</th>
                                     <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-right" style="color: var(--text-3);">Updated</th>
+                                    <th class="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-right" style="color: var(--text-3);">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -177,6 +210,16 @@
                                     </td>
                                     <td class="px-4 py-3 text-sm text-right" style="color: var(--text-2);">{{ job.attempts }}</td>
                                     <td class="px-4 py-3 text-sm text-right whitespace-nowrap" style="color: var(--text-3);">{{ formatJobDate(job.updatedAt) }}</td>
+                                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                                        <button @click="retryFailedJob(job.id)" :disabled="retryingJobId === job.id"
+                                            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium transition disabled:opacity-50"
+                                            style="background: var(--surface-2); color: var(--text-1); border: 1px solid var(--separator);"
+                                            title="Retry this job">
+                                            <Icon :name="retryingJobId === job.id ? 'lucide:loader-2' : 'lucide:rotate-ccw'"
+                                                class="w-3.5 h-3.5" :class="{ 'animate-spin': retryingJobId === job.id }" :stroke-width="2" />
+                                            Retry
+                                        </button>
+                                    </td>
                                 </tr>
                             </tbody>
                         </table>
@@ -256,6 +299,8 @@ const queueStatus = ref<QueueStatus | null>(null)
 const queueLoading = ref(false)
 const queueError = ref<string | null>(null)
 const reprocessing = ref<string | null>(null)
+const retryingJobId = ref<string | null>(null)
+const retryingAllFailed = ref(false)
 let queueTimer: ReturnType<typeof setInterval> | null = null
 
 const jobTypes = [
@@ -263,6 +308,58 @@ const jobTypes = [
     { key: 'thumbnail', label: 'Thumbnails' },
     { key: 'face-detection', label: 'Face Detection' },
 ]
+
+// Queue concurrency settings (DB-backed, no redeploy)
+const concurrencyDraft = ref<Record<string, string>>({})
+const concurrencyDirty = computed(() => {
+    const saved = concurrencySavedValue.value
+    return jobTypes.some(job => (concurrencyDraft.value[job.key] ?? '') !== String(saved?.[job.key] ?? ''))
+})
+const concurrencySavedValue = ref<Record<string, number> | null>(null)
+const savingConcurrency = ref(false)
+const concurrencySaved = ref(false)
+
+async function loadConcurrency() {
+    try {
+        const res = await $fetch<{ success: boolean; data: { queueConcurrency: Record<string, number> | null } }>('/api/v1/admin/site-settings')
+        const saved = res.data?.queueConcurrency || null
+        concurrencySavedValue.value = saved
+        const draft: Record<string, string> = {}
+        for (const job of jobTypes) {
+            draft[job.key] = saved?.[job.key] ? String(saved[job.key]) : ''
+        }
+        concurrencyDraft.value = draft
+        concurrencySaved.value = false
+    } catch (err: any) {
+        console.error('Failed to load queue concurrency:', err)
+    }
+}
+
+async function saveConcurrency() {
+    savingConcurrency.value = true
+    concurrencySaved.value = false
+    try {
+        const payload: Record<string, number> = {}
+        for (const job of jobTypes) {
+            const raw = concurrencyDraft.value[job.key]?.trim()
+            if (raw) {
+                const num = parseInt(raw, 10)
+                if (Number.isFinite(num) && num > 0) payload[job.key] = Math.max(1, Math.min(32, num))
+            }
+        }
+        await $fetch('/api/v1/admin/site-settings', {
+            method: 'PUT',
+            body: { queueConcurrency: Object.keys(payload).length > 0 ? payload : null },
+        })
+        concurrencySavedValue.value = Object.keys(payload).length > 0 ? payload : null
+        concurrencySaved.value = true
+        toast('Queue concurrency updated — takes effect within ~30s', 'success')
+    } catch (err: any) {
+        toast(err?.data?.statusMessage || 'Failed to save queue concurrency', 'error')
+    } finally {
+        savingConcurrency.value = false
+    }
+}
 
 type ReprocessScope = 'faces' | 'thumbnails' | 'metadata'
 
@@ -313,7 +410,14 @@ async function refreshQueue() {
     queueLoading.value = true
     queueError.value = null
     try {
-        queueStatus.value = await $fetch<QueueStatus>('/api/v1/admin/queue-status')
+        const res = await $fetch<{
+            success: boolean
+            data: {
+                stats: { byType: Record<string, Partial<QueueCounts>> }
+                recentFailed: FailedJob[]
+            }
+        }>('/api/v1/admin/queue-status')
+        queueStatus.value = { byType: res.data.stats.byType, failedJobs: res.data.recentFailed }
     } catch (err: any) {
         queueError.value = err?.data?.statusMessage ?? 'Failed to load job queue'
     } finally {
@@ -345,9 +449,47 @@ async function reprocess(scope: ReprocessScope) {
     }
 }
 
+async function retryFailedJob(jobId: string) {
+    retryingJobId.value = jobId
+    try {
+        const res = await $fetch<{ retried: number }>('/api/v1/admin/queue/retry', {
+            method: 'POST',
+            body: { jobIds: [jobId] }
+        })
+        const count = res?.retried ?? 0
+        toast(`Retried ${count} job${count === 1 ? '' : 's'}`, 'success')
+        await refreshQueue()
+    } catch (err: any) {
+        toast(err?.data?.statusMessage || 'Failed to retry job', 'error')
+    } finally {
+        retryingJobId.value = null
+    }
+}
+
+async function retryAllFailedJobs() {
+    const ok = await confirm('Retry all failed jobs?', { title: 'Retry Failed Jobs' })
+    if (!ok) return
+
+    retryingAllFailed.value = true
+    try {
+        const res = await $fetch<{ retried: number }>('/api/v1/admin/queue/retry', {
+            method: 'POST',
+            body: {}
+        })
+        const count = res?.retried ?? 0
+        toast(`Retried ${count} failed job${count === 1 ? '' : 's'}`, 'success')
+        await refreshQueue()
+    } catch (err: any) {
+        toast(err?.data?.statusMessage || 'Failed to retry failed jobs', 'error')
+    } finally {
+        retryingAllFailed.value = false
+    }
+}
+
 onMounted(() => {
     refresh()
     refreshQueue()
+    loadConcurrency()
     queueTimer = setInterval(() => { refreshQueue() }, 5000)
 })
 

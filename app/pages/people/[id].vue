@@ -9,7 +9,7 @@
                 <p class="text-sm" style="color: var(--text-3);">Loading person…</p>
             </div>
 
-            <div v-else-if="fetchError && !person" class="rounded-2xl p-6 text-center"
+            <div v-else-if="fetchError" class="rounded-2xl p-6 text-center"
                 style="background: var(--error-bg); border: 1px solid var(--error-border);">
                 <p class="text-sm" style="color: var(--error-text);">{{ fetchError }}</p>
                 <button @click="loadPerson" class="mt-3 text-sm underline" style="color: var(--error);">Try again</button>
@@ -45,8 +45,51 @@
                         </template>
                         <p class="text-sm mt-2 flex items-center gap-1.5" style="color: var(--text-3);">
                             <Icon name="lucide:scan-face" class="w-4 h-4" :stroke-width="2" />
-                            {{ total }} {{ total === 1 ? 'face' : 'faces' }}
+                            {{ photosLabel }}
                         </p>
+                        <div class="mt-2">
+                            <form v-if="editingInstagram" @submit.prevent="saveInstagram">
+                                <div class="inline-flex items-center gap-1 rounded-lg px-2 py-1"
+                                    style="background: var(--surface-2); border: 1px solid var(--separator);">
+                                    <Icon name="lucide:instagram" class="w-4 h-4 shrink-0" style="color: var(--text-3);" :stroke-width="2" />
+                                    <span class="text-sm" style="color: var(--text-3);">@</span>
+                                    <input data-person-instagram v-model="instagramDraft" type="text" maxlength="30"
+                                        placeholder="handle"
+                                        class="w-36 text-sm rounded transition"
+                                        style="background: transparent; border: none; color: var(--text-1); outline: none;"
+                                        @blur="saveInstagram" @keydown.esc.stop="editingInstagram = false" />
+                                </div>
+                            </form>
+                            <template v-else>
+                                <div class="inline-flex items-center gap-1.5">
+                                    <a v-if="person.instagram" :href="`https://instagram.com/${person.instagram}`" target="_blank" rel="noopener noreferrer"
+                                        class="inline-flex items-center gap-1.5 text-sm transition"
+                                        style="color: var(--text-link); text-decoration: none;"
+                                        @mouseover="($event.currentTarget as HTMLElement).style.textDecoration = 'underline'"
+                                        @mouseout="($event.currentTarget as HTMLElement).style.textDecoration = 'none'"
+                                        @click.stop>
+                                        <Icon name="lucide:instagram" class="w-4 h-4" :stroke-width="2" />
+                                        @{{ person.instagram }}
+                                    </a>
+                                    <button v-if="person.instagram" @click="startEditInstagram"
+                                        :aria-label="`Edit Instagram handle`" title="Edit Instagram handle"
+                                        class="p-1 rounded-md transition"
+                                        style="color: var(--text-3); background: transparent; border: none; cursor: pointer;"
+                                        @mouseover="($event.currentTarget as HTMLElement).style.color = 'var(--text-link)'; ($event.currentTarget as HTMLElement).style.background = 'var(--surface-3)'"
+                                        @mouseout="($event.currentTarget as HTMLElement).style.color = 'var(--text-3)'; ($event.currentTarget as HTMLElement).style.background = 'transparent'">
+                                        <Icon name="lucide:pencil" class="w-3.5 h-3.5" :stroke-width="2" />
+                                    </button>
+                                    <button v-else @click="startEditInstagram"
+                                        class="inline-flex items-center gap-1.5 text-sm transition"
+                                        style="color: var(--text-3); background: transparent; border: none; cursor: pointer; padding: 0;"
+                                        @mouseover="($event.currentTarget as HTMLElement).style.color = 'var(--text-link)'"
+                                        @mouseout="($event.currentTarget as HTMLElement).style.color = 'var(--text-3)'">
+                                        <Icon name="lucide:instagram" class="w-4 h-4" :stroke-width="2" />
+                                        <span>Add Instagram</span>
+                                    </button>
+                                </div>
+                            </template>
+                        </div>
                     </div>
 
                     <button v-if="isAdmin" @click="openMergeModal" :disabled="mergingTargetId !== null"
@@ -60,41 +103,24 @@
                 </div>
 
                 <h2 class="text-base font-semibold mb-4" style="color: var(--text-1);">Photos</h2>
-                <div v-if="faces.length === 0" class="text-center py-12 rounded-2xl"
+                <div v-if="personPhotos.length === 0" class="text-center py-12 rounded-2xl"
                     style="background: var(--surface-1); border: 1px solid var(--separator);">
                     <p class="text-sm" style="color: var(--text-2);">No photos found for this person.</p>
                 </div>
-                <div v-else-if="picturesLayout" ref="containerRef" class="relative w-full"
-                    :style="{ height: `${picturesLayout.containerHeight}px` }">
-                    <PhotoTile v-for="(face, index) in faces" :key="face.id"
-                        :photo="face.photo" :position="picturesLayout.getPosition(index)"
-                        role="button" tabindex="0"
-                        aria-label="Open photo"
-                        @click="openPhotoViewer(index)"
-                        @keydown.enter="openPhotoViewer(index)"
-                        @keydown.space.prevent="openPhotoViewer(index)">
-                        <NuxtLink v-if="face.albumId" :to="`/album/${face.albumId}?photo=${face.photo.id}`"
-                            :title="face.album?.name ? `Go to original album: ${face.album.name}` : 'Go to original album'"
-                            class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-3 pb-2 pt-6 text-white md:opacity-0 md:group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
-                            @click.stop @keydown.stop @contextmenu.stop>
-                            <span v-if="face.album?.name" class="block truncate text-xs font-medium">{{ face.album.name }}</span>
-                            <span class="flex items-center gap-1 text-[10px] text-white/80">
-                                Go to original album
-                                <Icon name="lucide:external-link" class="h-3 w-3 shrink-0" />
-                            </span>
-                        </NuxtLink>
-                    </PhotoTile>
-                </div>
-                <InfiniteScrollTrigger :loading="loading" :has-more="hasMore" :error="fetchError" @load="loadMore" />
+                <FaceMatchGrid v-else :matches="gridMatches" :show-favorite="false" @open="onOpenPersonPhoto">
+                    <template #badge="{ photo }">
+                        <span
+                            v-if="faceCountFor(photo.id) > 0"
+                            class="absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-xs font-medium backdrop-blur-md z-10"
+                            style="background: rgba(0,0,0,0.55); color: #fff;"
+                            :title="`${faceCountFor(photo.id)} ${faceCountFor(photo.id) === 1 ? 'face' : 'faces'} in this photo`">
+                            <Icon name="lucide:scan-face" class="w-3 h-3 inline-block -mt-0.5 mr-1" :stroke-width="2" />
+                            {{ faceCountFor(photo.id) }}
+                        </span>
+                    </template>
+                </FaceMatchGrid>
             </template>
         </div>
-
-        <PhotoViewer v-if="selectedFace" :photo="selectedFace.photo" :album-id="selectedFace.albumId" :album="selectedFace.album"
-            :has-previous="selectedPhotoIndex! > 0" :has-next="selectedPhotoIndex! < faces.length - 1 || hasMore"
-            :previous-photo-id="previousPhoto?.id" :next-photo-id="nextPhoto?.id"
-            :previous-photo-timestamp="previousPhoto?.updatedAt || previousPhoto?.createdAt"
-            :next-photo-timestamp="nextPhoto?.updatedAt || nextPhoto?.createdAt"
-            @close="closePhotoViewer" @previous="showPreviousPhoto" @next="showNextPhoto" />
 
         <!-- Merge into another person (admin) -->
         <div v-if="showMergeModal"
@@ -129,7 +155,8 @@
                 </div>
 
                 <div class="flex-1 overflow-y-auto space-y-2 min-h-0">
-                    <p v-if="!mergePeopleLoading && !mergePeopleError && filteredMergePeople.length === 0" class="text-sm text-center py-8"
+                    <p v-if="mergePeopleLoading" class="text-sm text-center py-8" style="color: var(--text-3);">Loading people…</p>
+                    <p v-else-if="filteredMergePeople.length === 0" class="text-sm text-center py-8"
                         style="color: var(--text-3);">No other people found.</p>
                     <button v-for="target in filteredMergePeople" :key="target.id" @click="mergeInto(target)"
                         :disabled="mergingTargetId === target.id"
@@ -151,8 +178,6 @@
                             class="w-4 h-4 animate-spin shrink-0" style="color: var(--accent);" :stroke-width="2" />
                         <Icon v-else name="lucide:arrow-right" class="w-4 h-4 shrink-0" style="color: var(--text-3);" :stroke-width="2" />
                     </button>
-                    <InfiniteScrollTrigger :loading="mergePeopleLoading" :has-more="mergeHasMore" :error="mergePeopleError"
-                        @load="loadMoreMergePeople" />
                 </div>
             </div>
         </div>
@@ -161,55 +186,119 @@
 
 <script setup lang="ts">
 import { buildAssetUrl } from '~/utils/auth-client'
-import type { PeopleResponse, PersonResponse, PersonSummary, PersonFace as Face } from '~/types/people'
 
 definePageMeta({ middleware: 'auth' })
+
+interface Face {
+    id: string
+    photoId: string
+    albumId: string | null
+    photoUpdatedAt: number
+    photoCreatedAt: number
+    photoWidth: number
+    photoHeight: number
+    x1: number
+    y1: number
+    x2: number
+    y2: number
+}
+
+interface PersonPhoto {
+    photoId: string
+    albumId: string | null
+    faceCount: number
+    photoWidth: number
+    photoHeight: number
+    photoCreatedAt: number
+    photoUpdatedAt: number | null
+}
+
+interface Person {
+    id: string
+    name: string | null
+    instagram: string | null
+    faces: Face[]
+}
+
+interface PersonSummary {
+    id: string
+    name: string | null
+    faceCount: number
+    representativeFaceId: string | null
+}
 
 const route = useRoute()
 const personId = route.params.id as string
 const currentUser = useState<any>('currentUser')
 const { confirm, toast } = useDialog()
 
-const person = ref<PersonSummary | null>(null)
-const { items: faces, loading, error: fetchError, total, hasMore, refresh: loadPerson, loadMore } = usePaginatedList<Face>(
-    async (page, signal) => {
-        const res = await $fetch<PersonResponse>(`/api/v1/people/${personId}`, { query: { page, limit: 50 }, signal })
-        if (!signal.aborted) person.value = res.data.person
-        return { items: res.data.faces, pagination: res.pagination }
-    },
-    'Failed to load person',
-)
+const person = ref<Person | null>(null)
+const loading = ref(true)
+const fetchError = ref<string | null>(null)
 const failedThumbs = ref(new Set<string>())
-const photos = computed(() => faces.value.map(face => face.photo))
-const { containerRef, picturesLayout } = useJustifiedLayout(photos)
-const selectedPhotoIndex = ref<number | null>(null)
-const pendingNextPhotoIndex = ref<number | null>(null)
-const selectedFace = computed(() => selectedPhotoIndex.value === null ? null : faces.value[selectedPhotoIndex.value])
-const previousPhoto = computed(() => selectedPhotoIndex.value === null ? null : faces.value[selectedPhotoIndex.value - 1]?.photo)
-const nextPhoto = computed(() => selectedPhotoIndex.value === null ? null : faces.value[selectedPhotoIndex.value + 1]?.photo)
 const editing = ref(false)
 const renameDraft = ref('')
+const editingInstagram = ref(false)
+const instagramDraft = ref('')
 const showMergeModal = ref(false)
 const mergeSearch = ref('')
-const {
-    items: mergePeople, loading: mergePeopleLoading, error: mergePeopleError,
-    hasMore: mergeHasMore, refresh: loadMergePeople, loadMore: loadMoreMergePeople,
-} = usePaginatedList<PersonSummary>(
-    async (page, signal) => {
-        const res = await $fetch<PeopleResponse>('/api/v1/people', {
-            query: { page, limit: 50, search: mergeSearch.value.trim() }, signal,
-        })
-        return { items: res.data, pagination: res.pagination }
-    },
-    'Failed to load people',
-)
+const mergePeople = ref<PersonSummary[]>([])
+const mergePeopleLoading = ref(false)
 const mergingTargetId = ref<string | null>(null)
 
 const displayName = computed(() => person.value?.name?.trim() || 'Unnamed person')
-const headerFaceId = computed(() => person.value?.representativeFaceId || faces.value[0]?.id || null)
+const headerFaceId = computed(() => person.value?.faces[0]?.id || null)
 const isAdmin = computed(() => currentUser.value?.role === 'ADMIN')
 
 const faceThumb = (id: string | null) => (id ? buildAssetUrl(`/api/v1/faces/${id}/thumb`) : '')
+const photosLabel = computed(() => {
+    if (!person.value) return ''
+    const photoCount = personPhotos.value.length
+    const faceCount = person.value.faces.length
+    const parts = [`${photoCount} ${photoCount === 1 ? 'photo' : 'photos'}`]
+    parts.push(`${faceCount} ${faceCount === 1 ? 'face' : 'faces'}`)
+    return parts.join(' · ')
+})
+const personPhotos = computed<PersonPhoto[]>(() => {
+    const byPhoto = new Map<string, PersonPhoto>()
+    for (const face of person.value?.faces || []) {
+        const existing = byPhoto.get(face.photoId)
+        if (existing) {
+            existing.faceCount++
+        } else {
+            byPhoto.set(face.photoId, {
+                photoId: face.photoId,
+                albumId: face.albumId,
+                faceCount: 1,
+                photoWidth: face.photoWidth,
+                photoHeight: face.photoHeight,
+                photoCreatedAt: face.photoCreatedAt,
+                photoUpdatedAt: face.photoUpdatedAt,
+            })
+        }
+    }
+    return [...byPhoto.values()]
+})
+const personPhotoById = computed(() => new Map(personPhotos.value.map(photo => [photo.photoId, photo])))
+const gridMatches = computed(() =>
+    personPhotos.value.map(photo => ({
+        photo: {
+            id: photo.photoId,
+            filename: '',
+            originalName: displayName.value,
+            size: 0,
+            blurhash: null,
+            width: photo.photoWidth,
+            height: photo.photoHeight,
+            dateTaken: null,
+            createdAt: photo.photoCreatedAt,
+            updatedAt: photo.photoUpdatedAt,
+            uploader: null,
+        },
+        similarity: 0,
+    })),
+)
+const faceCountFor = (photoId: string) => personPhotoById.value.get(photoId)?.faceCount ?? 0
 const displayNameOf = (target: PersonSummary) => target.name?.trim() || 'Unnamed person'
 const countLabelOf = (target: PersonSummary) =>
     `${target.faceCount} ${target.faceCount === 1 ? 'face' : 'faces'}`
@@ -218,6 +307,27 @@ const isThumbBroken = (id: string | null) => !id || failedThumbs.value.has(id)
 
 function onThumbError(id: string | null) {
     if (id) failedThumbs.value.add(id)
+}
+
+async function loadPerson() {
+    loading.value = true
+    fetchError.value = null
+    try {
+        const res = await $fetch<{
+            success: boolean
+            data: { person: { id: string; name: string | null; instagram: string | null }; faces: Face[] }
+        }>(`/api/v1/people/${personId}`)
+        person.value = {
+            id: res.data.person.id,
+            name: res.data.person.name,
+            instagram: res.data.person.instagram ?? null,
+            faces: Array.isArray(res.data.faces) ? res.data.faces : []
+        }
+    } catch (err: any) {
+        fetchError.value = err?.data?.statusMessage ?? 'Failed to load person'
+    } finally {
+        loading.value = false
+    }
 }
 
 function startRename() {
@@ -236,7 +346,7 @@ async function saveRename() {
     try {
         await $fetch(`/api/v1/people/${personId}`, {
             method: 'PATCH',
-            body: { name }
+            body: { name: name || null }
         })
         person.value.name = name || null
         toast('Name updated', 'success')
@@ -245,56 +355,63 @@ async function saveRename() {
     }
 }
 
-function openPhotoViewer(index: number) {
-    pendingNextPhotoIndex.value = null
-    selectedPhotoIndex.value = index
+function startEditInstagram() {
+    editingInstagram.value = true
+    instagramDraft.value = person.value?.instagram || ''
+    nextTick(() => {
+        document.querySelector<HTMLInputElement>('[data-person-instagram]')?.focus()
+    })
 }
 
-function closePhotoViewer() {
-    pendingNextPhotoIndex.value = null
-    selectedPhotoIndex.value = null
-}
-
-function showPreviousPhoto() {
-    pendingNextPhotoIndex.value = null
-    if (selectedPhotoIndex.value !== null && selectedPhotoIndex.value > 0) selectedPhotoIndex.value--
-}
-
-function showNextPhoto() {
-    const index = selectedPhotoIndex.value
-    if (index === null) return
-    if (index < faces.value.length - 1) {
-        pendingNextPhotoIndex.value = null
-        selectedPhotoIndex.value = index + 1
-    } else if (hasMore.value) {
-        pendingNextPhotoIndex.value = index
-        if (!loading.value) loadMore()
+async function saveInstagram() {
+    if (!editingInstagram.value || !person.value) return
+    const handle = instagramDraft.value.trim().replace(/^@/, '')
+    editingInstagram.value = false
+    if (handle === (person.value.instagram || '')) return
+    try {
+        await $fetch(`/api/v1/people/${personId}`, {
+            method: 'PATCH',
+            body: { instagram: handle || null }
+        })
+        person.value.instagram = handle || null
+        toast('Instagram updated', 'success')
+    } catch (err: any) {
+        toast(err?.data?.statusMessage || 'Failed to update Instagram', 'error')
+        editingInstagram.value = true
+        nextTick(() => {
+            document.querySelector<HTMLInputElement>('[data-person-instagram]')?.focus()
+        })
     }
 }
 
-// A next-photo request also waits for any page already loading behind the viewer.
-watch([loading, () => faces.value.length], () => {
-    const index = pendingNextPhotoIndex.value
-    if (index === null || loading.value) return
-    pendingNextPhotoIndex.value = null
-    if (selectedPhotoIndex.value !== index) return
-    if (index < faces.value.length - 1) selectedPhotoIndex.value = index + 1
-    else if (fetchError.value) toast(fetchError.value, 'error')
+function onOpenPersonPhoto(photo: { id: string }) {
+    const personPhoto = personPhotoById.value.get(photo.id)
+    if (!personPhoto?.albumId) return
+    navigateTo(`/album/${personPhoto.albumId}?photo=${personPhoto.photoId}`)
+}
+
+const filteredMergePeople = computed(() => {
+    const query = mergeSearch.value.trim().toLowerCase()
+    if (!query) return mergePeople.value
+    return mergePeople.value.filter(p => displayNameOf(p).toLowerCase().includes(query))
 })
 
-const filteredMergePeople = computed(() => mergePeople.value.filter(p => p.id !== personId))
-
-let mergeSearchTimeout: ReturnType<typeof setTimeout> | undefined
-watch(mergeSearch, () => {
-    clearTimeout(mergeSearchTimeout)
-    if (showMergeModal.value) mergeSearchTimeout = setTimeout(loadMergePeople, 250)
-}, { flush: 'sync' })
-onUnmounted(() => clearTimeout(mergeSearchTimeout))
-
 async function openMergeModal() {
-    mergeSearch.value = ''
     showMergeModal.value = true
-    await loadMergePeople()
+    mergeSearch.value = ''
+    mergePeopleLoading.value = true
+    try {
+        const res = await $fetch<{ success: boolean; data: PersonSummary[] }>('/api/v1/people', {
+            params: { page: 1, limit: 200 }
+        })
+        mergePeople.value = (res?.data || []).filter(p => p.id !== personId)
+    } catch (err: any) {
+        mergePeople.value = []
+        toast(err?.data?.statusMessage || 'Failed to load people', 'error')
+        showMergeModal.value = false
+    } finally {
+        mergePeopleLoading.value = false
+    }
 }
 
 async function mergeInto(target: PersonSummary) {
@@ -321,14 +438,15 @@ async function mergeInto(target: PersonSummary) {
     }
 }
 
-onMounted(() => {
-    loadPerson()
+onMounted(async () => {
     if (!currentUser.value) {
-        $fetch<{ success: boolean; data: any }>('/api/v1/auth/me').then(res => {
+        try {
+            const res = await $fetch<{ success: boolean; data: any }>('/api/v1/auth/me')
             currentUser.value = res.data
-        }).catch(() => {
+        } catch {
             currentUser.value = null
-        })
+        }
     }
+    await loadPerson()
 })
 </script>

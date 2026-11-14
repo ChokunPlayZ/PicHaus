@@ -168,19 +168,23 @@
                             :style="faceOverlayStyle">
                             <div v-for="face in faces" :key="face.id"
                                 class="absolute pointer-events-auto" :style="faceBoxStyle(face)"
-                                @mousedown.stop @touchstart.stop @touchmove.stop @touchend.stop @dblclick.stop>
+                                @mousedown.stop @touchstart.stop @touchmove.stop>
                                 <button v-if="face.personId"
-                                    @click.stop="navigateToPerson(face.personId)"
-                                    :aria-label="`Open ${face.personName || 'Unnamed person'}`" :title="face.personName || 'Unnamed person'"
-                                    class="absolute inset-0 rounded-[3px] border-2 transition hover:bg-white/15"
-                                    style="border-color: rgba(255,255,255,0.85);"></button>
+                                    @click.stop="navigateToPerson(face.personId)" @mousedown.stop @touchstart.stop @touchmove.stop
+                                    :aria-label="`Open ${face.personName || (face.personInstagram ? `@${face.personInstagram}` : 'person')}`"
+                                    :title="face.personName || (face.personInstagram ? `@${face.personInstagram}` : 'Open person')"
+                                    class="absolute inset-0 rounded-[3px] border-2 transition"
+                                    :class="hoveredPersonId === face.personId ? '' : 'hover:bg-white/15'"
+                                    :style="hoveredPersonId === face.personId
+                                        ? 'border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, transparent);'
+                                        : 'border-color: rgba(255,255,255,0.85);'"></button>
                                 <div v-else class="absolute inset-0 rounded-[3px] border-2"
                                     style="border-color: rgba(255,255,255,0.55);"></div>
                                 <button v-if="face.personId"
-                                    @click.stop="navigateToPerson(face.personId)" @mousedown.stop
-                                    class="absolute -bottom-7 left-0 max-w-[180px] flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium text-white"
-                                    style="background: rgba(0,0,0,0.55); backdrop-filter: blur(4px);">
-                                    <span class="truncate">{{ face.personName || 'Unnamed person' }}</span>
+                                    @click.stop="navigateToPerson(face.personId)" @mousedown.stop @touchstart.stop @touchmove.stop
+                                    class="absolute -bottom-7 left-0 max-w-[180px] flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium transition"
+                                    :style="`background: ${hoveredPersonId === face.personId ? 'var(--accent)' : 'rgba(0,0,0,0.55)'}; color: ${hoveredPersonId === face.personId ? 'var(--accent-text)' : '#fff'}; backdrop-filter: blur(4px);`">
+                                    <span class="truncate">{{ face.personName || (face.personInstagram ? `@${face.personInstagram}` : 'Unnamed person') }}</span>
                                 </button>
                             </div>
                         </div>
@@ -210,12 +214,6 @@
                     <button v-if="zoomLevel > minZoom" @click.stop="resetZoom" aria-label="Reset zoom"
                         class="flex h-10 min-w-14 items-center justify-center rounded-full bg-white/10 px-3 text-xs font-semibold text-white/80 transition active:scale-90 active:bg-white/20">
                         {{ Math.round(zoomLevel * 100) }}%
-                    </button>
-                    <button v-if="canUseFaceOverlays" @click.stop="showFaces = !showFaces"
-                        :aria-label="showFaces ? 'Hide faces' : 'Show faces'" :aria-pressed="showFaces"
-                        class="flex h-10 w-10 items-center justify-center rounded-full text-white/80 transition active:scale-90"
-                        :class="showFaces ? 'bg-white/20' : 'active:bg-white/15'">
-                        <Icon name="lucide:scan-face" class="h-5 w-5" :stroke-width="2" />
                     </button>
                 </div>
             </div>
@@ -280,29 +278,41 @@
                         </div>
                     </div>
 
-                    <NuxtLink v-if="albumId" :to="`/album/${albumId}?photo=${photo.id}`"
-                        class="mb-6 block rounded-xl bg-white/10 px-3 py-2.5 text-sm text-white/80 transition hover:bg-white/15">
-                        <span class="flex items-center gap-2">
-                            <Icon name="lucide:external-link" class="h-4 w-4 shrink-0" />
-                            Go to original album
-                        </span>
-                        <template v-if="originalAlbum">
-                            <span class="mt-2 block font-semibold text-white break-words">{{ originalAlbum.name }}</span>
-                            <span v-if="originalAlbum.eventDate != null" class="mt-1 block text-xs text-white/50">{{ formatAlbumDate(originalAlbum.eventDate) }}</span>
-                            <span v-if="originalAlbum.description" class="mt-1 block text-xs text-white/60 line-clamp-3">{{ originalAlbum.description }}</span>
-                        </template>
-                    </NuxtLink>
-
-                    <div v-if="canUseFaceOverlays" class="mb-6">
-                        <button @click="showFaces = !showFaces" :aria-pressed="showFaces"
-                            class="flex w-full items-center justify-between gap-3 rounded-xl bg-white/10 px-3 py-2.5 text-sm text-white/80 transition hover:bg-white/15">
-                            <span class="flex items-center gap-2">
-                                <Icon name="lucide:scan-face" class="h-4 w-4" />
-                                {{ faces.length }} {{ faces.length === 1 ? 'face' : 'faces' }} detected
-                            </span>
-                            <span>{{ showFaces ? 'Hide faces' : 'Show faces' }}</span>
-                        </button>
-                        <p v-if="showFaces && zoomLevel > 1" class="mt-2 text-xs text-white/50">Reset zoom to view face boxes.</p>
+                    <!-- People in this photo (only those with an Instagram handle) -->
+                    <div v-if="props.showPeople && (peopleWithHandle.length > 0 || peopleLoading)" class="mb-6">
+                        <h4 class="text-sm font-medium text-white/50 mb-2">People</h4>
+                        <div v-if="peopleLoading && peopleWithHandle.length === 0" class="flex items-center gap-2 text-xs text-white/40">
+                            <Icon name="lucide:loader-2" class="w-4 h-4 animate-spin" :stroke-width="2" />
+                            <span>Loading people…</span>
+                        </div>
+                        <div v-else class="space-y-3">
+                            <a v-for="person in peopleWithHandle" :key="person.id"
+                                :href="`https://instagram.com/${person.instagram}`" target="_blank"
+                                rel="noopener noreferrer"
+                                @mouseenter="hoveredPersonId = person.id"
+                                @mouseleave="hoveredPersonId = null"
+                                :class="`flex items-center space-x-3 rounded-xl p-2 -mx-2 transition ${hoveredPersonId === person.id ? 'bg-white/10' : 'hover:bg-white/5'}`">
+                                <img v-if="person.faceUrl || person.representativeFaceUrl"
+                                    :src="person.faceUrl || person.representativeFaceUrl || undefined"
+                                    alt="" class="w-10 h-10 rounded-full object-cover flex-shrink-0"
+                                    :style="`border: 1px solid ${hoveredPersonId === person.id ? 'var(--accent)' : 'rgba(255,255,255,0.15)'};`"
+                                    loading="lazy" decoding="async" />
+                                <div v-else
+                                    class="w-10 h-10 rounded-full flex items-center justify-center text-white/60 font-semibold text-sm flex-shrink-0"
+                                    style="background: rgba(255,255,255,0.1);">
+                                    <Icon name="lucide:user" class="w-5 h-5" :stroke-width="1.5" />
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <p v-if="person.name" class="text-white font-medium truncate">{{ person.name }}</p>
+                                    <p class="text-xs flex items-center gap-1.5 truncate"
+                                        :class="person.name ? 'mt-0.5' : ''" style="color: var(--accent);">
+                                        <Icon name="lucide:instagram" class="w-3.5 h-3.5 shrink-0" :stroke-width="2" />
+                                        <span class="truncate">@{{ person.instagram }}</span>
+                                    </p>
+                                </div>
+                                <Icon name="lucide:arrow-up-right" class="w-4 h-4 flex-shrink-0 text-white/30" :stroke-width="2" />
+                            </a>
+                        </div>
                     </div>
 
                     <!-- EXIF Data -->
@@ -395,15 +405,37 @@ const viewerLoadedImageKeys = new Set<string>()
 </script>
 
 <script setup lang="ts">
-import { buildAssetUrl, getAuthToken } from '~/utils/auth-client'
+import { buildAssetUrl } from '~/utils/auth-client'
 import { t, initLanguage } from '~/utils/i18n'
-import type { FaceOverlay, PhotoFacesResponse } from '~/types/people'
-import type { Photo, PhotoAlbum } from '~/types/photo'
+import { getAuthToken } from '~/utils/auth-client'
+
+interface Photo {
+    id: string
+
+    filename: string
+    originalName: string
+    size: number
+    createdAt: number
+    uploader: {
+        name: string | null
+        instagram?: string | null
+        avatar?: string | null
+    } | null
+    cameraModel?: string | null
+    lens?: string | null
+    focalLength?: string | null
+    aperture?: string | null
+    shutterSpeed?: string | null
+    iso?: number | null
+    dateTaken?: number | null
+    blurhash?: string | null
+    width?: number | null
+    height?: number | null
+    updatedAt?: number | null
+}
 
 const props = withDefaults(defineProps<{
     photo: Photo
-    albumId?: string | null
-    album?: PhotoAlbum | null
     hasPrevious: boolean
     hasNext: boolean
     previousPhotoId?: string | null
@@ -413,14 +445,17 @@ const props = withDefaults(defineProps<{
     showMetadata?: boolean
     showFavorite?: boolean
     isFavorited?: boolean
+    showPeople?: boolean
+    albumId?: string | null
 }>(), {
     showMetadata: true,
     showFavorite: false,
-    isFavorited: false
+    isFavorited: false,
+    showPeople: false,
+    albumId: null,
 })
 
 const emit = defineEmits(['close', 'previous', 'next', 'toggleFavorite'])
-const originalAlbum = computed(() => props.album?.id === props.albumId ? props.album : null)
 
 onMounted(() => {
     initLanguage()
@@ -450,16 +485,45 @@ const failedImageKeys = new Set<string>()
 const minZoom = 1
 const maxZoom = 4
 
-const isAuthenticated = ref(false)
-const showFaces = ref(false)
+interface FaceOverlay {
+    id: string
+    x1: number
+    y1: number
+    x2: number
+    y2: number
+    score?: number
+    personId?: string | null
+    personName?: string | null
+    personInstagram?: string | null
+}
+
+interface PeopleWithHandle {
+    id: string
+    name: string | null
+    instagram: string | null
+    representativeFaceId: string | null
+    representativeFaceUrl: string | null
+    faceId: string | null
+    faceUrl: string | null
+}
+
+const isAuthenticated = () => !!getAuthToken()
+const isDesktop = ref(false)
+const facesAvailable = ref(false)
+const showFaces = ref(true)
 const faces = ref<FaceOverlay[]>([])
 const faceOverlayRect = ref<{ left: number; top: number; width: number; height: number } | null>(null)
+const peopleWithHandle = ref<PeopleWithHandle[]>([])
+const peopleLoading = ref(false)
+const hoveredPersonId = ref<string | null>(null)
+let peopleAbortController: AbortController | null = null
 let facesAbortController: AbortController | null = null
 let faceResizeObserver: ResizeObserver | null = null
 let hasMountedFaceSupport = false
+let desktopSyncListener: (() => void) | null = null
 
-const canUseFaceOverlays = computed(() => isAuthenticated.value && faces.value.length > 0)
-const canShowFaceOverlays = computed(() => canUseFaceOverlays.value && showFaces.value && !imageLoading.value && zoomLevel.value <= 1)
+const canUseFaceOverlays = computed(() => isAuthenticated() && facesAvailable.value)
+const canShowFaceOverlays = computed(() => canUseFaceOverlays.value && showFaces.value && zoomLevel.value <= 1)
 
 const faceOverlayStyle = computed(() => {
     const rect = faceOverlayRect.value
@@ -506,20 +570,22 @@ function updateFaceOverlayGeometry() {
 }
 
 async function fetchFaces() {
-    if (!hasMountedFaceSupport) return
-    facesAbortController?.abort()
+    facesAvailable.value = false
+    showFaces.value = false
     faces.value = []
     faceOverlayRect.value = null
-    if (!isAuthenticated.value) return
+    if (!isAuthenticated()) return
 
+    facesAbortController?.abort()
     const controller = new AbortController()
     facesAbortController = controller
     try {
-        const res = await $fetch<PhotoFacesResponse>(`/api/v1/photos/${props.photo.id}/faces`, {
+        const res = await $fetch<{ success: boolean; data: FaceOverlay[] }>(`/api/v1/photos/${props.photo.id}/faces`, {
             signal: controller.signal
         })
         if (controller.signal.aborted) return
-        faces.value = res.data
+        faces.value = Array.isArray(res?.data) ? res.data : []
+        facesAvailable.value = faces.value.length > 0
         updateFaceOverlayGeometry()
     } catch {
         // Face overlays are optional; public viewers and offline states simply hide them.
@@ -531,6 +597,31 @@ async function fetchFaces() {
 function navigateToPerson(personId: string) {
     if (!personId) return
     navigateTo(`/people/${personId}`)
+}
+
+async function fetchPeopleWithHandle() {
+    if (!props.showPeople || !props.albumId) {
+        peopleWithHandle.value = []
+        return
+    }
+    peopleAbortController?.abort()
+    const controller = new AbortController()
+    peopleAbortController = controller
+    peopleLoading.value = true
+    try {
+        const res = await $fetch<{ success: boolean; data: PeopleWithHandle[] }>(
+            `/api/v1/album/${props.albumId}/photos/${props.photo.id}/people`,
+            { signal: controller.signal }
+        )
+        if (controller.signal.aborted) return
+        peopleWithHandle.value = Array.isArray(res?.data) ? res.data : []
+    } catch {
+        // People list is optional; failures simply hide the section.
+        peopleWithHandle.value = []
+    } finally {
+        if (peopleAbortController === controller) peopleAbortController = null
+        peopleLoading.value = false
+    }
 }
 
 const getPhotoCacheKey = (photoId: string, timestamp: number | string | null | undefined) => `${photoId}:${timestamp || ''}`
@@ -595,7 +686,6 @@ watch(watchedPhoto, async (current, previous) => {
     imageLoading.value = !viewerLoadedImageKeys.has(imageKey)
     currentImageSrc.value = buildFullImageSrc(current.id, current.timestamp)
     resetZoom()
-    if (hasMountedFaceSupport) fetchFaces()
 
     // Preload adjacent images
     nextTick(() => {
@@ -605,6 +695,9 @@ watch(watchedPhoto, async (current, previous) => {
         if (!shouldAvoidFullPreload() && props.nextPhotoId) {
             preloadImage(props.nextPhotoId)
         }
+        fetchFaces()
+        fetchPeopleWithHandle()
+        hoveredPersonId.value = null
         updateFaceOverlayGeometry()
     })
 }, { immediate: true })
@@ -652,12 +745,17 @@ onMounted(() => {
     document.body.style.overflow = 'hidden'
     nextTick(() => viewerEl.value?.focus())
     hasMountedFaceSupport = true
-    isAuthenticated.value = !!getAuthToken()
+    isDesktop.value = window.innerWidth >= 768
+    desktopSyncListener = () => {
+        isDesktop.value = window.innerWidth >= 768
+        if (isDesktop.value) updateFaceOverlayGeometry()
+    }
+    window.addEventListener('resize', desktopSyncListener)
     faceResizeObserver = new ResizeObserver(() => updateFaceOverlayGeometry())
     if (imageAreaEl.value) faceResizeObserver.observe(imageAreaEl.value)
-    if (currentImageStageEl.value) faceResizeObserver.observe(currentImageStageEl.value)
     nextTick(() => {
         fetchFaces()
+        fetchPeopleWithHandle()
         updateFaceOverlayGeometry()
     })
 })
@@ -667,10 +765,14 @@ onUnmounted(() => {
     document.body.style.overflow = ''
     removePanListeners()
     facesAbortController?.abort()
+    peopleAbortController?.abort()
     facesAbortController = null
     faceResizeObserver?.disconnect()
     faceResizeObserver = null
-    hasMountedFaceSupport = false
+    if (desktopSyncListener) {
+        window.removeEventListener('resize', desktopSyncListener)
+        desktopSyncListener = null
+    }
 })
 
 // Computed style for mobile transform (desktop should not have transform)
@@ -1051,9 +1153,6 @@ const handleInfoTouchEnd = () => {
     swipeOffset.value = 0
     isSwiping.value = false
 }
-
-const formatAlbumDate = (timestamp: number) =>
-    new Date(timestamp * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
 
 const formatDate = (timestamp: number) => {
     return new Date(timestamp * 1000).toLocaleDateString('en-US', {

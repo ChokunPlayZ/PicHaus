@@ -135,8 +135,12 @@ export const shareLinks = pgTable('share_links', {
     views: integer('views').default(0).notNull(),
     createdAt: bigint('createdAt', { mode: 'bigint' }).notNull(),
     expiresAt: bigint('expiresAt', { mode: 'bigint' }),
-    showMetadata: boolean('showMetadata').default(true).notNull(),
+    showMetadata: boolean('showMetadata').default(false).notNull(),
+    faceSearchEnabled: boolean('faceSearchEnabled').default(false).notNull(),
     uploadMessage: text('uploadMessage'),
+    photoIds: uuid('photoIds').array(),
+    description: text('description'),
+    privateNotes: text('privateNotes'),
     albumId: uuid('albumId').references(() => albums.id, { onDelete: 'cascade' }),
     shareGroupId: uuid('shareGroupId').references(() => shareGroups.id, { onDelete: 'cascade' }),
 })
@@ -190,6 +194,7 @@ export const siteSettings = pgTable('site_settings', {
     microsoftOAuthTenantId: text('microsoftOAuthTenantId'),
     microsoftButtonText: text('microsoftButtonText'),
     microsoftButtonLogoId: uuid('microsoftButtonLogoId').references(() => logos.id, { onDelete: 'set null' }),
+    queueConcurrency: jsonb('queueConcurrency'),
     updatedAt: bigint('updatedAt', { mode: 'bigint' }).notNull(),
 })
 
@@ -270,6 +275,7 @@ export const logosRelations = relations(logos, ({ one }) => ({
 export const people = pgTable('people', {
     id: uuid('id').primaryKey().defaultRandom(),
     name: text('name'),
+    instagram: text('instagram'),
     representativeFaceId: uuid('representativeFaceId'),
     createdAt: bigint('createdAt', { mode: 'bigint' }).notNull(),
     updatedAt: bigint('updatedAt', { mode: 'bigint' }).notNull(),
