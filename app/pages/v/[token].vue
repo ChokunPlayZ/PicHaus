@@ -73,7 +73,7 @@
                 </div>
 
                 <FaceSearch v-if="showFaceSearch && faceSearchEnabled" ref="faceSearchRef" :album-ids="faceSearchAlbumIds"
-                    :favorited-map="favoritesMap" @toggle-favorite="toggleFavorite($event)"
+                    :favorited-map="favoritesMap" scale-to-viewport @toggle-favorite="toggleFavorite($event)"
                     @results-change="faceSearchHasResults = $event" />
 
                 <div v-if="!faceSearchHasResults" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
@@ -122,7 +122,7 @@
                 </div>
 
                 <FaceSearch v-if="showFaceSearch && faceSearchEnabled" ref="faceSearchRef" :album-ids="faceSearchAlbumIds"
-                    :favorited-map="favoritesMap" @toggle-favorite="toggleFavorite($event)"
+                    :favorited-map="favoritesMap" scale-to-viewport @toggle-favorite="toggleFavorite($event)"
                     @results-change="faceSearchHasResults = $event" />
 
                 <!-- Loading Photos State -->
@@ -230,7 +230,7 @@
                 </div>
 
                 <FaceSearch v-if="showFaceSearch && faceSearchEnabled" ref="faceSearchRef" :album-ids="faceSearchAlbumIds"
-                    :favorited-map="favoritesMap" @toggle-favorite="toggleFavorite($event)"
+                    :favorited-map="favoritesMap" scale-to-viewport @toggle-favorite="toggleFavorite($event)"
                     @results-change="faceSearchHasResults = $event" />
 
                 <!-- Loading Photos State -->
@@ -601,7 +601,7 @@ const hasMore = ref(false)
 const sentinelRef = ref<HTMLElement | null>(null)
 
 // Layout State
-const { containerRef, picturesLayout } = useJustifiedLayout(photos)
+const { containerRef, picturesLayout } = useJustifiedLayout(photos, { scaleToViewport: true })
 
 // Download State
 const downloading = ref(false)

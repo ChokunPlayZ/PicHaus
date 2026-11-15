@@ -41,7 +41,7 @@
 
 <script setup lang="ts">
 import { buildAssetUrl } from '~/utils/auth-client'
-// Same layout as the album/share grids — shared composable, no independent config.
+// Same layout as the album/share grids, including the share viewer's display scaling.
 import { useJustifiedLayout } from '~/composables/useJustifiedLayout'
 
 interface FaceSearchPhoto {
@@ -67,6 +67,7 @@ const props = withDefaults(defineProps<{
     matches: { photo: FaceSearchPhoto; similarity: number }[]
     favoritedMap?: Record<string, boolean>
     showFavorite?: boolean
+    scaleToViewport?: boolean
 }>(), {
     showFavorite: true,
 })
@@ -77,7 +78,7 @@ const emit = defineEmits<{
 }>()
 
 const photoDims = computed(() => props.matches.map(m => ({ width: m.photo.width, height: m.photo.height })))
-const { containerRef, picturesLayout } = useJustifiedLayout(photoDims)
+const { containerRef, picturesLayout } = useJustifiedLayout(photoDims, { scaleToViewport: props.scaleToViewport })
 
 const boxStyle = (index: number) => {
     const box = picturesLayout.value?.getPosition(index)

@@ -71,7 +71,8 @@
                     </div>
 
                     <div v-if="face.matches.length > 0">
-                        <FaceMatchGrid :matches="face.matches" :favorited-map="favoritedMap" @open="openMatch"
+                        <FaceMatchGrid :matches="face.matches" :favorited-map="favoritedMap"
+                            :scale-to-viewport="scaleToViewport" @open="openMatch"
                             @toggle-favorite="emit('toggle-favorite', $event)" />
                     </div>
                     <p v-else class="text-xs" style="color: var(--text-3);">{{ t('searchByFaceNoMatches') }}</p>
@@ -138,6 +139,7 @@ const props = defineProps<{
     // The share page's favorites map (photoId -> true), same one the gallery
     // tiles use — hearts in the results share the exact favorite state.
     favoritedMap?: Record<string, boolean>
+    scaleToViewport?: boolean
 }>()
 
 const emit = defineEmits<{
