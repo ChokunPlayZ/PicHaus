@@ -1,35 +1,58 @@
 # PicHaus
 
+> OSS version of PicHaus will no longer be updated.
+> this started as a passion project, something I want.
+> then I learned that no photographers actually want to self host it.
+> so I made it a service you can just use without going through the effort of maintaing it.
+> if you're insterested here: https://pic.haus
+> pricing are very competetive on what others are charging. 
+
+> เวอร์ชั้น Open Source ของ PicHaus จะไม่มีการอับเดตแล้วครับ
+> โปรเจคนี้เริ่มมาเป็น passion project ทำเล่น
+> จนมีเพื่อนทัก ว่าอยากให้เป็นอะไรที่สามารถใช้ได้จริง
+> เลยย้ายไปทำเป็นบริการดีกว่า สำหรับคนที่ไม่แอย่าก host เองด้วย
+> ถ้าสนใจ สามารถสมัครใช้งานได้ที่นี่ครับ https://pic.haus
+
 A self-hosted, collaborative photo album platform built for photography clubs. Photographers upload via a share link — no account required. Owners manage albums, cover photos, share links, and API access from a clean web UI.
 
 ---
 
 ## Table of Contents
 
-1. [Features](#features)
-2. [Tech Stack](#tech-stack)
-3. [Quick Start](#quick-start)
-4. [Docker Deployment](#docker-deployment)
-5. [Environment Variables](#environment-variables)
-6. [First-Time Setup](#first-time-setup)
-7. [User Guide](#user-guide)
-   - [Albums](#albums)
-   - [Photos](#photos)
-   - [Share Links](#share-links)
-   - [Share Groups](#share-groups)
-   - [Favorites](#favorites)
-   - [Guest Upload Flow](#guest-upload-flow)
-   - [Statistics](#statistics)
-   - [API Tokens](#api-tokens)
-   - [Settings](#settings)
-   - [Admin Panel](#admin-panel)
-8. [OAuth and Registration](#oauth-and-registration)
-9. [Invites and Password Resets](#invites-and-password-resets)
-10. [Branding](#branding)
-11. [External API Reference](#external-api-reference)
-12. [Authentication](#authentication)
-13. [Storage](#storage)
-14. [Database](#database)
+- [PicHaus](#pichaus)
+  - [Table of Contents](#table-of-contents)
+  - [Features](#features)
+  - [Tech Stack](#tech-stack)
+  - [Quick Start](#quick-start)
+    - [Prerequisites](#prerequisites)
+  - [Docker Deployment](#docker-deployment)
+    - [docker-compose example](#docker-compose-example)
+  - [Environment Variables](#environment-variables)
+  - [First-Time Setup](#first-time-setup)
+  - [User Guide](#user-guide)
+    - [Albums](#albums)
+    - [Photos](#photos)
+    - [Share Links](#share-links)
+    - [Share Groups](#share-groups)
+    - [Favorites](#favorites)
+    - [Guest Upload Flow](#guest-upload-flow)
+    - [Statistics](#statistics)
+    - [API Tokens](#api-tokens)
+    - [Settings](#settings)
+    - [Admin Panel](#admin-panel)
+  - [OAuth and Registration](#oauth-and-registration)
+  - [Invites and Password Resets](#invites-and-password-resets)
+  - [Branding](#branding)
+  - [External API Reference](#external-api-reference)
+    - [`GET /api/external/albums`](#get-apiexternalalbums)
+    - [`GET /api/external/albums/:id`](#get-apiexternalalbumsid)
+    - [`GET /api/external/albums/:id/photos`](#get-apiexternalalbumsidphotos)
+    - [`GET /api/external/albums/:id/random`](#get-apiexternalalbumsidrandom)
+    - [`GET /api/external/photos/random`](#get-apiexternalphotosrandom)
+    - [Serving assets](#serving-assets)
+  - [Authentication](#authentication)
+  - [Storage](#storage)
+  - [Database](#database)
 
 ---
 
